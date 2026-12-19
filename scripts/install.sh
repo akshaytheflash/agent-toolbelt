@@ -42,6 +42,22 @@ for n in "${names[@]}"; do
   fi
 done
 
+# Preflight the expected source file for every selected skill before creating
+# any destination, so a checkout missing a file cannot leave a partial install.
+source_rel=""
+case "$target" in
+  claude) source_rel="SKILL.md" ;;
+  cursor) source_rel="rule.mdc" ;;
+esac
+if [ -n "$source_rel" ]; then
+  for n in "${names[@]}"; do
+    if [ ! -f "$here/skills/$n/$source_rel" ]; then
+      echo "missing source file for skill $n: $here/skills/$n/$source_rel" >&2
+      exit 1
+    fi
+  done
+fi
+
 prepare_destination() {
   local output="$1"
   if [ -L "$(dirname "$output")" ] || [ -L "$output" ]; then

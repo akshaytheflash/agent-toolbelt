@@ -451,6 +451,42 @@ class InstallerTests(unittest.TestCase):
                     self.assertIn("--project", result.stderr)
                     self.assertEqual(list(Path(temp).iterdir()), [])
 
+    def test_missing_source_file_prevents_any_install(self):
+        with tempfile.TemporaryDirectory() as temp:
+            checkout = Path(temp) / "checkout"
+            (checkout / "scripts").mkdir(parents=True)
+            (checkout / "scripts" / "install.sh").write_bytes(
+                (ROOT / "scripts" / "install.sh").read_bytes()
+            )
+            complete = checkout / "skills" / "demo"
+            complete.mkdir(parents=True)
+            (complete / "SKILL.md").write_text("# Demo\n", encoding="utf-8")
+            (complete / "rule.mdc").write_text("demo rule\n", encoding="utf-8")
+            broken = checkout / "skills" / "broken"
+            broken.mkdir(parents=True)
+
+            result = subprocess.run(
+                ["bash", str(checkout / "scripts" / "install.sh"),
+                 "claude", "--project", "demo", "broken"],
+                cwd=temp, capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn("broken", result.stderr)
+            self.assertIn("SKILL.md", result.stderr)
+            self.assertFalse((Path(temp) / ".claude").exists())
+
+            # The cursor target needs rule.mdc instead: a skill with SKILL.md
+            # but no rule.mdc must also stop the whole install.
+            (broken / "SKILL.md").write_text("# Broken\n", encoding="utf-8")
+            result = subprocess.run(
+                ["bash", str(checkout / "scripts" / "install.sh"), "cursor", "demo", "broken"],
+                cwd=temp, capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn("broken", result.stderr)
+            self.assertIn("rule.mdc", result.stderr)
+            self.assertFalse((Path(temp) / ".cursor").exists())
+
     def test_invalid_skill_leaves_project_unmodified(self):
         with tempfile.TemporaryDirectory() as temp:
             result = subprocess.run(
