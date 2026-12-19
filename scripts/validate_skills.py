@@ -86,7 +86,11 @@ def main(argv=None):
                     continue
             except (FileNotFoundError, UnicodeDecodeError):
                 pass
-            rule.write_text(rendered, encoding="utf-8")
+            try:
+                rule.write_text(rendered, encoding="utf-8")
+            except OSError as e:
+                errors.append(f"skills/{folder.name}: rule.mdc: {e}")
+                continue
         if not errors:
             errors = validate(dirs)
     if errors:

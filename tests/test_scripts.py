@@ -286,6 +286,43 @@ class ValidatorTests(unittest.TestCase):
             self.assertIn("skills/demo: SKILL.md: read failed", stderr.getvalue())
             self.assertFalse((folder / "rule.mdc").exists())
 
+    def test_unwritable_rule_does_not_stop_refresh_of_later_skills(self):
+        with tempfile.TemporaryDirectory() as temp:
+            first = Path(temp) / "demo"
+            second = Path(temp) / "other"
+            first.mkdir()
+            second.mkdir()
+            (first / "SKILL.md").write_text(
+                "---\nname: demo\ndescription: A fixture for validator tests\n---\n\n# Demo\n",
+                encoding="utf-8",
+            )
+            (second / "SKILL.md").write_text(
+                "---\nname: other\ndescription: Another fixture for validator tests\n---\n\n# Other\n",
+                encoding="utf-8",
+            )
+            blocked = first / "rule.mdc"
+            real_write_text = Path.write_text
+
+            def write_text(path, *args, **kwargs):
+                if path == blocked:
+                    raise PermissionError("access denied")
+                return real_write_text(path, *args, **kwargs)
+
+            stderr = StringIO()
+            with patch("validate_skills.skill_dirs", return_value=[first, second]), redirect_stderr(stderr):
+                with patch.object(Path, "write_text", write_text):
+                    self.assertEqual(main(["--refresh"]), 1)
+            message = stderr.getvalue()
+            self.assertIn("skills/demo: rule.mdc: access denied", message)
+            self.assertNotIn("Traceback", message)
+            self.assertFalse(blocked.exists())
+            self.assertEqual(
+                (second / "rule.mdc").read_text(encoding="utf-8"),
+                render_cursor_rule(
+                    {"description": "Another fixture for validator tests"}, "# Other\n"
+                ),
+            )
+
     def test_missing_skill_and_empty_repository(self):
         with tempfile.TemporaryDirectory() as temp:
             self.assertIn("missing SKILL.md", validate([Path(temp)])[0])
